@@ -18,14 +18,24 @@ unless AppConfig.has_key? :cors_endpoints
   ]
 end
 
+unless AppConfig.has_key? :cors_post_endpoints
+  # Comma-separated list of ArchivesSpace API endpoints that require POST (e.g. login) you want accessible via Javascript
+  AppConfig[:cors_post_endpoints] = [
+    '/users/:username/login',
+    '/logout',
+  ]
+end
+
 CORS_ALLOW_ORIGIN = AppConfig[:cors_allow_origin]
 CORS_ENDPOINTS = AppConfig[:cors_endpoints]
+CORS_POST_ENDPOINTS = AppConfig[:cors_post_endpoints]
 
 class CORSMiddleware
 
   def initialize(app)
     @app = app
     @patterns = build_patterns(CORS_ENDPOINTS)
+    @post_patterns = build_patterns(CORS_POST_ENDPOINTS)
   end
 
   def call(env)
@@ -40,6 +50,15 @@ class CORSMiddleware
       headers = result[1]
       headers["Access-Control-Allow-Origin"] = CORS_ALLOW_ORIGIN
       headers["Access-Control-Allow-Methods"] = "GET"
+      headers["Access-Control-Allow-Headers"] = "X-ArchivesSpace-Session"
+    elsif env['REQUEST_METHOD'] == 'POST' &&
+       result[0] == 200 &&
+       @post_patterns.any? {|pattern| env['PATH_INFO'] =~ pattern}
+
+      # Add CORS headers
+      headers = result[1]
+      headers["Access-Control-Allow-Origin"] = CORS_ALLOW_ORIGIN
+      headers["Access-Control-Allow-Methods"] = "POST"
       headers["Access-Control-Allow-Headers"] = "X-ArchivesSpace-Session"
     end
 
@@ -62,6 +81,16 @@ CORS_ENDPOINTS.each do |uri|
   ArchivesSpaceService.options uri do
     response.headers["Access-Control-Allow-Origin"] = CORS_ALLOW_ORIGIN
     response.headers["Access-Control-Allow-Methods"] = "GET"
+    response.headers["Access-Control-Allow-Headers"] = "X-ArchivesSpace-Session"
+
+    halt 200
+  end
+end
+
+CORS_POST_ENDPOINTS.each do |uri|
+  ArchivesSpaceService.options uri do
+    response.headers["Access-Control-Allow-Origin"] = CORS_ALLOW_ORIGIN
+    response.headers["Access-Control-Allow-Methods"] = "POST"
     response.headers["Access-Control-Allow-Headers"] = "X-ArchivesSpace-Session"
 
     halt 200
